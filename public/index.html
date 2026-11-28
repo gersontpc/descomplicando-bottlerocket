@@ -1,0 +1,1174 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Descomplicando o Bottlerocket</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Montserrat:wght@400;500;600;700&family=Permanent+Marker&family=Space+Grotesk:wght@300;400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="deck.css?v=1795753930">
+</head>
+<body>
+<div class="viewport">
+<main class="stage" id="stage">
+
+<!-- ============ 1. CAPA ============ -->
+<section class="slide bg-capa" data-title="Capa">
+  <div class="capa-title">
+    <h1>Descomplicando o Bottlerocket</h1>
+    <p>Nodes otimizados para containers na AWS</p>
+  </div>
+  <p class="capa-name">Gerson Carneiro</p>
+  <aside class="notes">Abertura. Apresente-se rapidamente. Diga que a talk começa com uma pergunta incômoda.</aside>
+</section>
+
+<!-- ============ SOBRE MIM ============ -->
+<section class="slide bg-dark chrome" data-title="whoami">
+  <div class="me">
+    <div class="me-photo">
+      <img src="assets/gerson-palco.jpg" alt="Gerson Carneiro palestrando no KubeDay">
+    </div>
+    <div class="me-text">
+      <p class="me-prompt"><span>$</span> whoami<i class="cursor"></i></p>
+      <h2 class="me-name">Gerson Carneiro</h2>
+      <ul class="me-roles">
+        <li>Especialista em Engenharia de Plataforma</li>
+        <li>Professor de MBA</li>
+        <li>Organização da CNCF</li>
+        <li>~15 anos na área de tecnologia</li>
+      </ul>
+      <p class="me-life">Casado, pai de menina, de 3 gatos e 2 cachorros</p>
+      <div class="me-link">
+        <div class="me-qr" data-qr="https://www.linkedin.com/in/gerson-carneiro/" aria-label="QR code do LinkedIn"></div>
+        <p><span>Me encontre no LinkedIn</span><b>/in/gerson-carneiro</b></p>
+      </div>
+    </div>
+  </div>
+  <aside class="notes">Apresentação rápida (30s): especialista em Engenharia de Plataforma, professor de MBA, ~15 anos em tecnologia, faz parte da organização da CNCF. Lado pessoal: casado, pai de menina, 3 gatos e 2 cachorros. Convide a conectar no LinkedIn pelo QR code.</aside>
+</section>
+
+<!-- ============ ENQUETE 1: NÓS ============ -->
+<section class="slide split-poll" data-title="Enquete: nós" data-poll="nos">
+  <div class="poll-left">
+    <img class="logo" src="assets/logo.png" alt="LINUXTIPS">
+    <h2 class="h-cyan long">Você se preocupa com os <b>nós</b> onde rodam os seus containers?</h2>
+    <div class="vote-cta">
+      <div class="qr" aria-label="QR code para votar"></div>
+      <div>
+        <p class="vote-label">Vote pelo celular</p>
+        <p class="vote-url">…</p>
+        <p class="vote-total"><b>0</b> votos</p>
+        <p class="vote-status" hidden></p>
+      </div>
+    </div>
+  </div>
+  <div class="poll-right">
+    <div class="pie"></div>
+    <ul class="legend"></ul>
+  </div>
+  <aside class="notes">Peça para o chat escanear o QR code (link próprio: /votar/nos). Espere uns 60 segundos, comente o resultado e use como gancho para o próximo slide. Shift+R zera votos desta enquete, Shift+C fecha/abre.</aside>
+</section>
+
+<!-- ============ 2. PROVOCAÇÃO ============ -->
+<section class="slide bg-dark chrome" data-title="A pergunta">
+  <div class="split-60 with-qr">
+    <div>
+      <h2 class="h-cyan">Você faz <b>hardening</b><br>da imagem do container.</h2>
+      <p class="lead">Distroless, usuário não-root, scan no pipeline, zero CVEs críticas.
+        Ótimo. Agora olhe uma camada abaixo.</p>
+      <p class="marker">E o node, quem cuida?</p>
+    </div>
+    <div class="stack-qr">
+      <div class="stack" aria-label="Pilha: aplicação, runtime e sistema operacional do node">
+        <div class="layer layer-app">
+          <span class="layer-name">sua-app:1.4.2</span>
+          <ul class="checks">
+            <li>distroless</li><li>non-root</li><li>0 CVEs no scan</li>
+          </ul>
+        </div>
+        <div class="layer layer-rt"><span class="layer-name">containerd + kubelet</span></div>
+        <div class="layer layer-os">
+          <span class="layer-name">SO do node</span>
+          <span class="qmark" aria-hidden="true">?</span>
+          <ul class="asks">
+            <li>Quantos CVEs tem aqui?</li>
+            <li>Quando foi o último patch?</li>
+            <li>Quem tem SSH neste host?</li>
+          </ul>
+        </div>
+      </div>
+      <figure class="side-qr">
+        <div class="side-qr-code" data-qr="https://github.com/gersontpc/kubeautoday-talk" aria-label="QR code do repositório da talk"></div>
+        <figcaption>Repositório<br>da talk</figcaption>
+      </figure>
+    </div>
+  </div>
+  <aside class="notes">Pergunte ao chat: quem roda Trivy/Grype na imagem? Quem roda no node? Normalmente todos se preocupam com a imagem e esquecem do SO que executa os containers.</aside>
+</section>
+
+<!-- ============ 3. KERNEL COMPARTILHADO ============ -->
+<section class="slide split-panel chrome" data-title="Kernel compartilhado">
+  <div class="panel-blue">
+    <h2>Container<br>não é VM.<br><b class="h-ink">O kernel é do node.</b></h2>
+    <p class="lead-ink">Todos os containers de um node dividem o mesmo kernel e o mesmo runtime.
+      Uma falha no host vale para todos eles.</p>
+  </div>
+  <div class="panel-dark rows">
+    <div class="row"><h3>CVE-2024-21626 <small>runc, "Leaky Vessels"</small></h3><p>File descriptor vazado permitia escapar do container para o filesystem do host.</p></div>
+    <div class="row"><h3>CVE-2022-0847 <small>kernel, "Dirty Pipe"</small></h3><p>Escrita em arquivos somente leitura, inclusive de outras camadas de imagem.</p></div>
+    <div class="row"><h3>CVE-2022-0185 <small>kernel</small></h3><p>Heap overflow no filesystem context usado para escapar de containers.</p></div>
+    <div class="row"><h3>CVE-2019-5736 <small>runc</small></h3><p>Container malicioso sobrescrevia o binário do runc no host.</p></div>
+  </div>
+  <aside class="notes">Nenhum desses aparece no scan da imagem da aplicação. Eles moram no node.</aside>
+</section>
+
+<!-- ============ 4. MALEFÍCIOS ============ -->
+<section class="slide bg-dark chrome" data-title="O custo de ignorar o node">
+  <img class="code-icon" src="assets/code.png" alt="">
+  <h2 class="h-pink with-icon">O custo de <b>ignorar o node</b></h2>
+  <div class="grid-3x2">
+    <div class="item"><h3>CVEs acumulando</h3><p>Kernel, glibc, openssl, sudo, sshd. Centenas de pacotes que a aplicação nem usa.</p></div>
+    <div class="item"><h3>Superfície de ataque</h3><p>Shell, SSH, gerenciador de pacotes, interpretadores. Tudo o que um invasor quer encontrar.</p></div>
+    <div class="item"><h3>Drift de configuração</h3><p>Um ajuste manual aqui, um hotfix ali. Cada node vira um floco de neve.</p></div>
+    <div class="item"><h3>Warm-up lento</h3><p>cloud-init, <code>yum update</code> e instalação de agentes no boot atrasam o auto scaling.</p></div>
+    <div class="item"><h3>Patch frágil</h3><p><code>apt upgrade</code> in-place pode falhar pela metade, e não existe rollback.</p></div>
+    <div class="item"><h3>Auditoria e custo</h3><p>Compliance do host, disco maior, horas do time mantendo AMI customizada.</p></div>
+  </div>
+  <aside class="notes">Fale do pico de tráfego: o HPA pede pods, o Cluster Autoscaler/Karpenter pede nodes, e o node demora minutos rodando update e instalando agente.</aside>
+</section>
+
+<!-- ============ 5. WARM-UP ============ -->
+<section class="slide bg-dark chrome" data-title="Warm-up no auto scaling">
+  <h2 class="h-cyan">Onde o <b>warm-up</b> vai embora</h2>
+  <p class="lead">Do pedido de scale-out até o pod pronto, numa AMI de propósito geral:</p>
+  <ol class="timeline">
+    <li><span>EC2 inicia</span><small>RunInstances</small></li>
+    <li class="hot"><span>Boot do SO</span><small>kernel, systemd e dezenas de serviços</small></li>
+    <li class="hot"><span>user-data</span><small>cloud-init, updates, agentes, scripts</small></li>
+    <li><span>kubelet registra</span><small>node Ready</small></li>
+    <li class="hot"><span>Pull de imagens</span><small>disco frio, camadas grandes</small></li>
+    <li><span>Pod Ready</span><small>finalmente atende tráfego</small></li>
+  </ol>
+  <p class="foot-note"><span class="dot-pink"></span>Etapas que crescem junto com o tamanho e a complexidade do SO.</p>
+  <aside class="notes">Durante esse tempo o tráfego já chegou. Cada minuto de warm-up é capacidade que você paga e não usa, ou usuários esperando.</aside>
+</section>
+
+<!-- ============ 6. AMIs COMUNS ============ -->
+<section class="slide bg-dark chrome" data-title="AMIs mais usadas">
+  <h2 class="h-cyan">As AMIs que <b>todo mundo usa</b></h2>
+  <table class="tbl">
+    <thead><tr><th>AMI</th><th>Pacotes</th><th>O que considerar</th></tr></thead>
+    <tbody>
+      <tr><td>Amazon Linux 2</td><td><code>yum</code></td><td>EKS parou de publicar AMIs AL2 em nov/2025; fim do suporte em 30/06/2026</td></tr>
+      <tr><td>Amazon Linux 2023</td><td><code>dnf</code></td><td>Padrão atual das AMIs otimizadas para EKS, bootstrap via <code>nodeadm</code></td></tr>
+      <tr><td>Ubuntu</td><td><code>apt</code> + <code>snap</code></td><td>AMIs para EKS mantidas pela Canonical</td></tr>
+      <tr><td>Debian, RHEL, Rocky</td><td><code>apt</code> / <code>dnf</code></td><td>Normalmente AMI customizada pelo time, com Packer e pipeline próprio</td></tr>
+    </tbody>
+  </table>
+  <p class="lead">Todas são <b>sistemas de propósito geral</b>: feitos para rodar qualquer coisa,
+    e por isso carregam muito mais do que um node de containers precisa.</p>
+  <aside class="notes">Não é crítica a essas distros: elas são ótimas para o que se propõem. A questão é que um node de Kubernetes só precisa rodar containers.</aside>
+</section>
+
+<!-- ============ 7. SEÇÃO BOTTLEROCKET ============ -->
+<section class="slide bg-secao" data-title="Bottlerocket">
+  <div class="secao-left"><p class="secao-kicker">&lt;parte 2&gt;</p></div>
+  <div class="secao-right">
+    <h2 class="secao-h">Conheça o<br><b>Bottlerocket</b></h2>
+    <p class="lead-ink">Um Linux que só sabe fazer uma coisa: rodar containers.</p>
+  </div>
+  <aside class="notes">Transição. Antes de explicar, vamos perguntar para o chat.</aside>
+</section>
+
+<!-- ============ 8. ENQUETE ============ -->
+<section class="slide split-poll" data-title="Enquete: Bottlerocket" data-poll="bottlerocket">
+  <div class="poll-left">
+    <img class="logo" src="assets/logo.png" alt="LINUXTIPS">
+    <h2 class="h-cyan">Você já conhece o <b>Bottlerocket</b>?</h2>
+    <div class="vote-cta">
+      <div class="qr" aria-label="QR code para votar"></div>
+      <div>
+        <p class="vote-label">Vote pelo celular</p>
+        <p class="vote-url">…</p>
+        <p class="vote-total"><b>0</b> votos</p>
+        <p class="vote-status" hidden></p>
+      </div>
+    </div>
+  </div>
+  <div class="poll-right">
+    <div class="pie"></div>
+    <ul class="legend"></ul>
+  </div>
+  <aside class="notes">Novo QR code, link próprio: /votar/bottlerocket. Espere uns 60 segundos e leia os percentuais. Shift+R zera votos desta enquete, Shift+C fecha/abre.</aside>
+</section>
+
+<!-- ============ ENQUETE 3: COMO FUNCIONA ============ -->
+<section class="slide split-poll" data-title="Enquete: como funciona" data-poll="funciona">
+  <div class="poll-left">
+    <img class="logo" src="assets/logo.png" alt="LINUXTIPS">
+    <h2 class="h-cyan long">Você sabe como ele <b>funciona</b> e qual <b>problema resolve</b>?</h2>
+    <div class="vote-cta">
+      <div class="qr" aria-label="QR code para votar"></div>
+      <div>
+        <p class="vote-label">Vote pelo celular</p>
+        <p class="vote-url">…</p>
+        <p class="vote-total"><b>0</b> votos</p>
+        <p class="vote-status" hidden></p>
+      </div>
+    </div>
+  </div>
+  <div class="poll-right">
+    <div class="pie"></div>
+    <ul class="legend"></ul>
+  </div>
+  <aside class="notes">Novo QR code, link próprio: /votar/funciona. Compare com a enquete anterior: quem conhece o nome, mas não sabe o que faz, é o público desta talk. Shift+R zera votos desta enquete, Shift+C fecha/abre.</aside>
+</section>
+
+<!-- ============ 9. O QUE É ============ -->
+<section class="slide split-panel chrome" data-title="O que é">
+  <div class="panel-blue">
+    <h2>O que é o<br><b class="h-ink">Bottlerocket</b></h2>
+    <p class="lead-ink">Sistema operacional Linux open source criado pela AWS em 2020,
+      projetado do zero para hospedar containers.</p>
+  </div>
+  <div class="panel-dark rows">
+    <div class="row"><h3>Mínimo por design</h3><p>Só o necessário para rodar containers: kernel, containerd, kubelet ou ecs-agent, e a API de configuração.</p></div>
+    <div class="row"><h3>Variantes por orquestrador</h3><p><code>aws-k8s-1.xx</code>, <code>aws-ecs-2</code>, variantes NVIDIA para GPU, FIPS, VMware e bare metal.</p></div>
+    <div class="row"><h3>Open source e sem licença</h3><p>Apache 2.0 / MIT, componentes próprios escritos em Rust. Você paga só a EC2.</p></div>
+  </div>
+  <aside class="notes">Ponto-chave: não é uma distro genérica enxugada. Foi desenhado para um único trabalho.</aside>
+</section>
+
+<!-- ============ 10. ARQUITETURA ============ -->
+<section class="slide bg-dark chrome" data-title="Arquitetura">
+  <h2 class="h-cyan">Arquitetura</h2>
+  <div class="arch">
+    <div class="arch-row">
+      <div class="blk blk-host"><b>Host containers</b><span>control (SSM) e admin (SSH), rodam num containerd separado</span></div>
+      <div class="blk blk-work"><b>Seus workloads</b><span>pods ou tasks no containerd + kubelet / ecs-agent</span></div>
+    </div>
+    <div class="arch-row">
+      <div class="blk blk-api wide"><b>API do Bottlerocket</b><span><code>apiserver</code> guarda os settings, <code>early-boot-config</code> lê o user data, <code>sundog</code> e <code>thar-be-settings</code> geram a configuração</span></div>
+    </div>
+    <div class="arch-row">
+      <div class="blk blk-ro"><b>Root filesystem somente leitura</b><span>verificado por dm-verity a cada leitura</span></div>
+      <div class="blk blk-etc"><b>/etc em tmpfs</b><span>regenerado a partir dos settings</span></div>
+      <div class="blk blk-data"><b>/local</b><span>volume de dados, único lugar gravável e persistente</span></div>
+    </div>
+    <div class="arch-row">
+      <div class="blk blk-kernel wide"><b>Kernel Linux</b><span>SELinux enforcing e lockdown em modo integrity</span></div>
+    </div>
+  </div>
+  <aside class="notes">Leia de baixo para cima. Destaque: você não edita arquivo de configuração, você muda um setting pela API e os arquivos são regenerados.</aside>
+</section>
+
+<!-- ============ DIAGRAMA: NODE POR DENTRO ============ -->
+<section class="slide bg-dark chrome" data-title="Diagrama: node Bottlerocket">
+  <h2 class="h-cyan tight-h">Um node Bottlerocket <b>por dentro</b></h2>
+  <svg class="diagram" viewBox="0 0 1680 740" role="img"
+       aria-label="Diagrama de um node EC2 com Bottlerocket: host containers control e admin num containerd separado, pods do Kubernetes no containerd com kubelet, a API do Bottlerocket, o root somente leitura, /etc em tmpfs, o volume de dados /local e o kernel com SELinux. Fora do node: AWS SSM conecta no control container, EKS e ECR conectam nos pods.">
+    <defs>
+      <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+        <path d="M0 0L10 5L0 10z" fill="#bdf3ff"/>
+      </marker>
+    </defs>
+
+    <!-- externos -->
+    <g class="d-ext">
+      <rect x="0" y="165" width="200" height="90" rx="12"/>
+      <text class="d-t" x="22" y="203">AWS SSM</text>
+      <text class="d-s" x="22" y="231">Session Manager</text>
+      <rect x="1480" y="165" width="200" height="90" rx="12"/>
+      <text class="d-t" x="1502" y="203">Amazon EKS</text>
+      <text class="d-s" x="1502" y="231">control plane</text>
+      <rect x="1480" y="280" width="200" height="90" rx="12"/>
+      <text class="d-t" x="1502" y="318">Amazon ECR</text>
+      <text class="d-s" x="1502" y="346">imagens dos pods</text>
+    </g>
+
+    <!-- node -->
+    <rect class="d-node" x="240" y="20" width="1200" height="715" rx="18"/>
+    <text class="d-t" x="270" y="60">Instância EC2 com Bottlerocket (variante aws-k8s)</text>
+
+    <!-- host containers -->
+    <rect class="d-host" x="270" y="80" width="370" height="300" rx="14"/>
+    <text class="d-t pink" x="292" y="115">Host containers</text>
+    <text class="d-s" x="292" y="142">host-containerd, separado dos pods</text>
+    <rect class="d-card" x="290" y="160" width="330" height="95" rx="10"/>
+    <text class="d-t" x="310" y="198">control</text>
+    <text class="d-s" x="310" y="228">agente SSM + apiclient</text>
+    <rect class="d-pill-on" x="530" y="176" width="72" height="28" rx="14"/>
+    <text class="d-pill-t" x="566" y="195" text-anchor="middle">ligado</text>
+    <rect class="d-card off" x="290" y="268" width="330" height="95" rx="10"/>
+    <text class="d-t" x="310" y="306">admin</text>
+    <text class="d-s" x="310" y="336">SSH + sheltie (shell root)</text>
+    <rect class="d-pill-off" x="510" y="284" width="92" height="28" rx="14"/>
+    <text class="d-pill-t light" x="556" y="303" text-anchor="middle">desligado</text>
+
+    <!-- workloads -->
+    <rect class="d-work" x="670" y="80" width="740" height="300" rx="14"/>
+    <text class="d-t cyan" x="692" y="115">Pods Kubernetes</text>
+    <text class="d-s" x="692" y="142">containerd + kubelet</text>
+
+    <g class="d-pod app">
+      <rect x="690" y="160" width="340" height="95" rx="10"/>
+      <text class="d-t" x="710" y="198">app-web</text>
+      <text class="d-s" x="710" y="228">Deployment, 2 containers</text>
+      <rect class="chip" x="958" y="178" width="26" height="26" rx="5"/>
+      <rect class="chip" x="990" y="178" width="26" height="26" rx="5"/>
+    </g>
+    <g class="d-pod app">
+      <rect x="1050" y="160" width="340" height="95" rx="10"/>
+      <text class="d-t" x="1070" y="198">app-api</text>
+      <text class="d-s" x="1070" y="228">Deployment, 1 container</text>
+      <rect class="chip" x="1350" y="178" width="26" height="26" rx="5"/>
+    </g>
+    <g class="d-pod ds">
+      <rect x="690" y="268" width="340" height="95" rx="10"/>
+      <text class="d-t" x="710" y="306">fluent-bit</text>
+      <text class="d-s" x="710" y="336">DaemonSet de logs</text>
+      <rect class="chip" x="990" y="286" width="26" height="26" rx="5"/>
+    </g>
+    <g class="d-pod ds">
+      <rect x="1050" y="268" width="340" height="95" rx="10"/>
+      <text class="d-t" x="1070" y="306">brupop-agent</text>
+      <text class="d-s" x="1070" y="336">DaemonSet do Brupop</text>
+      <rect class="chip" x="1350" y="286" width="26" height="26" rx="5"/>
+    </g>
+
+    <!-- API -->
+    <rect class="d-api" x="270" y="415" width="1140" height="80" rx="12"/>
+    <text class="d-t" x="295" y="450">API do Bottlerocket</text>
+    <text class="d-s light" x="295" y="478">apiserver em /run/api.sock: settings, updates e relatórios</text>
+
+    <!-- armazenamento -->
+    <rect class="d-ro" x="270" y="530" width="420" height="90" rx="12"/>
+    <text class="d-t" x="292" y="566">/ somente leitura</text>
+    <text class="d-s" x="292" y="595">imagem do SO verificada por dm-verity</text>
+    <rect class="d-ro" x="705" y="530" width="300" height="90" rx="12"/>
+    <text class="d-t" x="727" y="566">/etc em tmpfs</text>
+    <text class="d-s" x="727" y="595">gerado a partir dos settings</text>
+    <rect class="d-local" x="1020" y="530" width="390" height="90" rx="12"/>
+    <text class="d-t" x="1042" y="566">/local (volume de dados)</text>
+    <text class="d-s" x="1042" y="595">camadas de imagem, logs, kubelet</text>
+
+    <!-- kernel -->
+    <rect class="d-kernel" x="270" y="640" width="1140" height="80" rx="12"/>
+    <text class="d-t dark" x="295" y="675">Kernel Linux</text>
+    <text class="d-s dark" x="295" y="703">SELinux enforcing isola pods e host containers; lockdown em modo integrity</text>
+
+    <!-- conexões -->
+    <g class="d-arrows">
+      <line x1="200" y1="207" x2="288" y2="207" marker-end="url(#arr)"/>
+      <line x1="1480" y1="207" x2="1412" y2="207" marker-start="url(#arr)" marker-end="url(#arr)"/>
+      <line x1="1480" y1="325" x2="1412" y2="325" marker-end="url(#arr)"/>
+      <line x1="455" y1="380" x2="455" y2="413" marker-end="url(#arr)"/>
+      <line x1="1220" y1="380" x2="1220" y2="413" marker-end="url(#arr)"/>
+      <line x1="855" y1="495" x2="855" y2="528" marker-end="url(#arr)"/>
+    </g>
+    <g class="d-lbl">
+      <text x="244" y="196" text-anchor="middle">sessão</text>
+      <text x="1446" y="196" text-anchor="middle">API</text>
+      <text x="1446" y="314" text-anchor="middle">pull</text>
+      <text x="468" y="403">apiclient</text>
+      <text x="1233" y="403">aplica updates</text>
+      <text x="868" y="518">renderiza</text>
+    </g>
+  </svg>
+  <aside class="notes">Percorra de cima para baixo. Dois mundos separados: host containers (control e admin) num containerd próprio, e os pods no containerd do kubelet. Os dois só mexem no host pela API, nunca editando arquivos. O brupop-agent é um pod comum que pede updates para a API. Tudo que é gravável fica em /local; o root é somente leitura.</aside>
+</section>
+
+<!-- ============ 11. SEM SSH ============ -->
+<section class="slide bg-dark chrome" data-title="Sem SSH, sem shell">
+  <div class="split-50">
+    <div>
+      <h2 class="h-pink">Sem SSH, sem shell,<br><b>sem package manager</b></h2>
+      <p class="lead">Então como eu entro no node? Por camadas, e só quando precisa:</p>
+      <ol class="steps">
+        <li><b>control container</b> já vem ligado e fala com o SSM</li>
+        <li><b>admin container</b> fica desligado até você habilitar</li>
+        <li><b>sheltie</b> dá um shell root no host, para debug pontual</li>
+      </ol>
+    </div>
+    <div>
+<pre class="code"><code><span class="c"># 1. entra no control container via SSM</span>
+aws ssm start-session --target i-0abc123
+
+<span class="c"># 2. liga e entra no admin container</span>
+enable-admin-container
+enter-admin-container
+
+<span class="c"># 3. shell root no host (debug)</span>
+sudo sheltie</code></pre>
+    </div>
+  </div>
+  <aside class="notes">O admin container é opcional. Em produção muita gente deixa desligado e só habilita via API quando precisa investigar.</aside>
+</section>
+
+<!-- ============ 12. CONFIGURAÇÃO VIA API ============ -->
+<section class="slide bg-dark chrome" data-title="Configuração via API">
+  <h2 class="h-cyan">Configuração é <b>API</b>, não arquivo</h2>
+  <div class="split-50 tight">
+    <div>
+      <p class="code-cap">No boot: user data em TOML</p>
+<pre class="code"><code>[settings.kubernetes]
+cluster-name = <span class="s">"linuxtips-demo"</span>
+api-server = <span class="s">"https://XXXX.eks.amazonaws.com"</span>
+cluster-certificate = <span class="s">"LS0tLS1CRUdJ..."</span>
+
+[settings.kubernetes.node-labels]
+<span class="s">"bottlerocket.aws/updater-interface-version"</span> = <span class="s">"2.0.0"</span>
+
+[settings.host-containers.admin]
+enabled = <span class="k">false</span></code></pre>
+    </div>
+    <div>
+      <p class="code-cap">Em execução: apiclient</p>
+<pre class="code"><code><span class="c"># ler settings</span>
+apiclient get settings.kubernetes
+
+<span class="c"># alterar (arquivos são regenerados)</span>
+apiclient set motd=<span class="s">"Olá, LinuxTips!"</span>
+
+<span class="c"># relatório CIS Benchmark</span>
+apiclient report cis</code></pre>
+    </div>
+  </div>
+  <aside class="notes">Sem cloud-init, sem script bash no user data. O mesmo TOML gera sempre o mesmo node.</aside>
+</section>
+
+<!-- ============ HOST CONTAINERS: ARQUITETURA ============ -->
+<section class="slide bg-dark chrome" data-title="Host containers: arquitetura">
+  <h2 class="h-cyan tight-h">Host containers <b>por dentro</b></h2>
+  <svg class="diagram" viewBox="0 0 1680 740" role="img"
+       aria-label="Diagrama dos host containers: o operador entra via AWS SSM no control container, que usa o apiclient para pedir à API do Bottlerocket que ligue o admin container. O host-containerd inicia o admin, que é privilegiado e, com sheltie, entra nos namespaces do host. Os pods ficam em outro containerd e não enxergam os host containers. Cada host container guarda dados em /local/host-containers.">
+    <defs>
+      <marker id="arr2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+        <path d="M0 0L10 5L0 10z" fill="#bdf3ff"/>
+      </marker>
+    </defs>
+
+    <!-- operador -->
+    <g class="d-ext">
+      <rect x="0" y="160" width="200" height="100" rx="12"/>
+      <text class="d-t" x="22" y="200">Você</text>
+      <text class="d-s" x="22" y="230">aws ssm / IAM</text>
+    </g>
+
+    <!-- node -->
+    <rect class="d-node" x="240" y="20" width="1200" height="715" rx="18"/>
+    <text class="d-t" x="270" y="60">Node Bottlerocket</text>
+
+    <!-- host containers -->
+    <rect class="d-host" x="270" y="80" width="760" height="210" rx="14"/>
+    <text class="d-t pink" x="292" y="115">Host containers</text>
+    <text class="d-s" x="292" y="142">rodam no host-containerd, gerenciados pelo host-ctr</text>
+
+    <rect class="d-card" x="290" y="160" width="340" height="110" rx="10"/>
+    <text class="d-t" x="310" y="200">control</text>
+    <text class="d-s" x="310" y="230">agente SSM + apiclient</text>
+    <text class="d-s" x="310" y="254">sem privilégio no host</text>
+    <rect class="d-pill-on" x="540" y="176" width="72" height="28" rx="14"/>
+    <text class="d-pill-t" x="576" y="195" text-anchor="middle">ligado</text>
+
+    <rect class="d-card off" x="660" y="160" width="350" height="110" rx="10"/>
+    <text class="d-t" x="680" y="200">admin</text>
+    <text class="d-s" x="680" y="230">superpowered: privilegiado,</text>
+    <text class="d-s" x="680" y="254">rootfs do host em /.bottlerocket/rootfs</text>
+    <rect class="d-pill-off" x="878" y="176" width="114" height="28" rx="14"/>
+    <text class="d-pill-t light" x="935" y="195" text-anchor="middle">sob demanda</text>
+
+    <!-- pods -->
+    <rect class="d-work" x="1060" y="80" width="350" height="210" rx="14"/>
+    <text class="d-t cyan" x="1082" y="115">Pods Kubernetes</text>
+    <text class="d-s" x="1082" y="142">outro containerd (kubelet)</text>
+    <g class="d-pod app">
+      <rect x="1080" y="160" width="310" height="50" rx="10"/>
+      <text class="d-t" x="1100" y="193">app-web</text>
+    </g>
+    <g class="d-pod ds">
+      <rect x="1080" y="220" width="310" height="50" rx="10"/>
+      <text class="d-t" x="1100" y="253">brupop-agent</text>
+    </g>
+    <text class="d-s" x="1082" y="330">não enxergam os host containers</text>
+
+    <!-- API -->
+    <rect class="d-api" x="270" y="445" width="510" height="110" rx="12"/>
+    <text class="d-t" x="295" y="488">API do Bottlerocket</text>
+    <text class="d-s light" x="295" y="518">/run/api.sock: liga e desliga</text>
+    <text class="d-s light" x="295" y="542">host containers</text>
+
+    <!-- dados persistentes -->
+    <rect class="d-ro" x="900" y="445" width="510" height="110" rx="12"/>
+    <text class="d-t" x="922" y="483">Dados de cada host container</text>
+    <text class="d-s" x="922" y="512">/local/host-containers/&lt;nome&gt;</text>
+    <text class="d-s" x="922" y="538">→ /.bottlerocket/host-containers/current</text>
+
+    <!-- host -->
+    <rect class="d-kernel" x="270" y="585" width="1140" height="130" rx="12"/>
+    <text class="d-t dark" x="295" y="625">Host: namespaces do PID 1 (systemd)</text>
+    <text class="d-s dark" x="295" y="655">journal, kubelet, containerd, /var/log, logdog</text>
+    <text class="d-s dark" x="295" y="685">Kernel com SELinux: control e pods não chegam aqui; só o admin, via sheltie</text>
+
+    <!-- conexões -->
+    <g class="d-arrows">
+      <line x1="200" y1="210" x2="288" y2="210" marker-end="url(#arr2)"/>
+      <line x1="430" y1="270" x2="430" y2="443" marker-end="url(#arr2)"/>
+      <line x1="720" y1="443" x2="720" y2="272" marker-end="url(#arr2)"/>
+      <line x1="840" y1="270" x2="840" y2="583" marker-end="url(#arr2)"/>
+    </g>
+    <g class="d-lbl">
+      <text x="244" y="198" text-anchor="middle">SSM</text>
+      <text x="444" y="335">1. apiclient liga o admin</text>
+      <text x="706" y="405" text-anchor="end">2. host-ctr inicia o admin</text>
+      <text x="854" y="370">3. sheltie</text>
+      <text x="854" y="392">(nsenter no PID 1)</text>
+    </g>
+  </svg>
+  <aside class="notes">Leia na ordem das setas. 1) Você entra no control container pelo SSM e, com o apiclient, pede para a API ligar o admin. 2) O host-ctr sobe o admin no host-containerd, que é separado do containerd dos pods. 3) O admin é superpowered (privilegiado) e o sheltie faz nsenter no PID 1: aí você tem um shell root no host. Pods e control nunca chegam ao host. Cada host container guarda estado em /local/host-containers.</aside>
+</section>
+
+<!-- ============ HOST CONTAINERS: TROUBLESHOOTING ============ -->
+<section class="slide bg-dark chrome" data-title="Host containers: troubleshooting">
+  <h2 class="h-pink">Troubleshooting com o <b>admin container</b></h2>
+  <div class="split-50 tight">
+    <div>
+      <p class="code-cap">Habilitar na criação do node</p>
+<pre class="code"><code><span class="c"># eksctl (managed node group)</span>
+bottlerocket:
+  enableAdminContainer: <span class="k">true</span>
+
+<span class="c"># ou no user data (TOML)</span>
+[settings.host-containers.admin]
+enabled = <span class="k">true</span>
+superpowered = <span class="k">true</span></code></pre>
+    </div>
+    <div>
+      <p class="code-cap">Em um node já rodando</p>
+<pre class="code"><code>aws ssm start-session --target i-0abc123
+
+<span class="c"># no control container: liga o admin</span>
+apiclient set host-containers.admin.enabled=<span class="k">true</span>
+apiclient exec admin bash
+
+<span class="c"># shell root no host e coleta de logs</span>
+sudo sheltie
+journalctl -u kubelet -u containerd
+logdog  <span class="c"># /var/log/support/bottlerocket-logs.tar.gz</span>
+
+<span class="c"># terminou? desliga de novo</span>
+apiclient set host-containers.admin.enabled=<span class="k">false</span></code></pre>
+    </div>
+  </div>
+  <aside class="notes">Boa prática: deixar o admin desligado em produção e só ligar no node que precisa de investigação. enable-admin-container é o atalho do control container para o mesmo apiclient set. apiclient exec admin bash entra no admin sem precisar de SSH. O logdog empacota logs e configs para abrir chamado ou anexar no incidente.</aside>
+</section>
+
+<!-- ============ HOST CONTAINERS: EXEMPLO ============ -->
+<section class="slide bg-dark chrome" data-title="Host containers: exemplo">
+  <h2 class="h-cyan tight-h">Exemplo: um <b>host container seu</b></h2>
+  <p class="lead hc-lead">Fluent Bit rodando fora do Kubernetes, lendo o journal do host e mandando para o CloudWatch Logs.</p>
+  <div class="split-50 tight">
+    <div>
+      <p class="code-cap">1. Imagem com a configuração</p>
+<pre class="code xs"><code><span class="c"># Dockerfile</span>
+FROM public.ecr.aws/aws-observability/aws-for-fluent-bit:stable
+COPY fluent-bit.conf /fluent-bit/etc/fluent-bit.conf
+
+<span class="c"># fluent-bit.conf</span>
+[INPUT]
+    Name    systemd
+    Path    /.bottlerocket/rootfs/var/log/journal  <span class="c"># via superpowered</span>
+    Systemd_Filter  _SYSTEMD_UNIT=kubelet.service
+    Systemd_Filter  _SYSTEMD_UNIT=containerd.service
+
+[OUTPUT]
+    Name               cloudwatch_logs
+    Match              *
+    region             sa-east-1
+    log_group_name     /bottlerocket/nodes
+    log_stream_prefix  host-
+    auto_create_group  true</code></pre>
+    </div>
+    <div>
+      <p class="code-cap">2. Liga no node (user data ou apiclient)</p>
+<pre class="code xs"><code>[settings.host-containers.fluent-bit]
+enabled = <span class="k">true</span>
+superpowered = <span class="k">true</span>  <span class="c"># precisa ler o journal</span>
+source = <span class="s">"&lt;conta&gt;.dkr.ecr.sa-east-1.amazonaws.com/fb-host:1.0"</span></code></pre>
+      <p class="hc-note">A role da instância precisa de <code>logs:CreateLogStream</code> e <code>logs:PutLogEvents</code>. O host-ctr baixa a imagem do ECR com essa mesma role.</p>
+      <p class="code-cap hc-gap">Outros usos comuns</p>
+      <ul class="hc-uses">
+        <li><b>Agentes de segurança e compliance</b> (EDR, auditoria) que precisam ver o host, não só os pods</li>
+        <li><b>ECS</b>: coletar logs e métricas do host sem depender de uma task daemon</li>
+        <li><b>Bootstrap container</b> (<code>mode = "once"</code>): preparar discos NVMe ou ajustes antes do kubelet subir</li>
+      </ul>
+    </div>
+  </div>
+  <aside class="notes">Host container é para software que pertence ao host, não ao cluster: sobe antes do kubelet, roda mesmo com o Kubernetes quebrado e não ocupa recurso agendável. Aqui o Fluent Bit é superpowered só porque precisa ler o journal do host; isso dá acesso amplo, então use imagem sua, versionada, no seu ECR. Para logs dos pods no EKS, o caminho padrão continua sendo um DaemonSet (Container Insights). Antes da live, testar a imagem: confirmar que o aws-for-fluent-bit lê o journal com o input systemd.</aside>
+</section>
+
+<!-- ============ 13. COMO A IMAGEM FUNCIONA ============ -->
+<section class="slide bg-dark chrome" data-title="Como a imagem funciona">
+  <h2 class="h-cyan">Como a <b>imagem</b> funciona</h2>
+  <p class="lead">Dois volumes EBS. O SO vem inteiro, como uma imagem única, e não pacote por pacote.</p>
+  <div class="disk">
+    <p class="disk-cap">Volume do sistema</p>
+    <div class="disk-bar">
+      <div class="part part-a"><b>Partições A</b><span>boot, root, hash</span><em>ativa</em></div>
+      <div class="part part-b"><b>Partições B</b><span>boot, root, hash</span><em>em espera</em></div>
+      <div class="part part-p"><b>private</b><span>estado do sistema</span></div>
+    </div>
+    <p class="disk-cap">Volume de dados</p>
+    <div class="disk-bar">
+      <div class="part part-d"><b>/local</b><span>imagens de containers, logs, dados do kubelet e do containerd</span></div>
+    </div>
+  </div>
+  <ul class="facts">
+    <li>Construída a partir do código-fonte pelo Bottlerocket SDK. Não existe <code>yum install</code> no node.</li>
+    <li>Root montado somente leitura; o dm-verity confere cada bloco contra o hash assinado.</li>
+  </ul>
+  <aside class="notes">Esse layout A/B é o que torna a atualização atômica possível. Próximo slide.</aside>
+</section>
+
+<!-- ============ 14. ATUALIZAÇÕES ATÔMICAS ============ -->
+<section class="slide bg-dark chrome" data-title="Atualizações atômicas">
+  <h2 class="h-pink">Atualizações <b>atômicas</b></h2>
+  <div class="split-60 flow">
+    <ol class="steps big">
+      <li><b>updog</b> consulta o repositório TUF com metadados assinados</li>
+      <li>Baixa e verifica a imagem nova inteira</li>
+      <li>Grava nas partições inativas (B)</li>
+      <li>Troca a prioridade de boot para B</li>
+      <li>Reinicia. Se o boot em B falhar, volta sozinho para A</li>
+    </ol>
+    <div>
+<pre class="code"><code><span class="c"># manualmente, em um node</span>
+apiclient update check
+apiclient update apply --reboot
+
+<span class="c"># voltar para a versão anterior</span>
+<span class="c"># (dentro do sheltie)</span>
+signpost rollback-to-inactive
+reboot</code></pre>
+      <p class="marker small">Ou atualizou tudo, ou nada mudou.</p>
+    </div>
+  </div>
+  <aside class="notes">Compare com apt upgrade: 300 pacotes, um falha no meio, e o node fica num estado que ninguém testou.</aside>
+</section>
+
+<!-- ============ ANIMAÇÃO: ATUALIZAÇÃO ATÔMICA ============ -->
+<section class="slide bg-dark chrome upd" data-title="Atualização atômica animada" data-anim="atomic" data-step="0">
+  <h2 class="h-pink tight-h">Atualização atômica, <b>passo a passo</b></h2>
+  <div class="upd-grid">
+    <ol class="upd-steps">
+      <li data-s="0"><button type="button"><b>Idle</b></button><p>Node roda v1.40.0 a partir das partições A. Há um update disponível.</p><code>brs: Idle</code></li>
+      <li data-s="1"><button type="button"><b>Cordon</b></button><p>O node é marcado como não agendável: nenhum pod novo entra nele.</p><code>brs: StagedAndPerformedUpdate</code></li>
+      <li data-s="2"><button type="button"><b>Drain</b></button><p>Os pods são despejados, respeitando PodDisruptionBudgets, e sobem nos outros nodes.</p><code>brs: StagedAndPerformedUpdate</code></li>
+      <li data-s="3"><button type="button"><b>Grava em B</b></button><p>A imagem v1.41.0, assinada via TUF, é baixada e gravada nas partições B. A fica intacta.</p><code>brs: StagedAndPerformedUpdate</code></li>
+      <li data-s="4"><button type="button"><b>Reboot</b></button><p>A prioridade de boot passa para B e o node reinicia.</p><code>brs: RebootedIntoUpdate</code></li>
+      <li data-s="5"><button type="button"><b>Verifica</b></button><p>O node sobe em B com v1.41.0. Se o boot falhar, volta sozinho para A.</p><code>brs: MonitoringUpdate</code></li>
+      <li data-s="6"><button type="button"><b>Uncordon</b></button><p>O node volta a receber pods e o Brupop passa para o próximo.</p><code>brs: Idle</code></li>
+    </ol>
+
+    <div class="upd-stage">
+      <div class="main-col">
+      <div class="unode n1">
+        <div class="unode-h">
+          <b>node-1</b>
+          <span class="badge b-ready">Ready</span>
+          <span class="badge b-cordon">SchedulingDisabled</span>
+          <span class="badge b-boot">Reiniciando</span>
+          <span class="badge b-check">Verificando</span>
+        </div>
+        <p class="unode-v">Bottlerocket <span class="v-old">v1.40.0</span><span class="v-new">v1.41.0</span></p>
+        <div class="pods">
+          <span class="pod p-a">web-1</span><span class="pod p-b">web-2</span><span class="pod p-c">api-1</span>
+          <span class="pod p-new">api-2</span>
+        </div>
+        <div class="parts">
+          <div class="part-row pa">
+            <span class="pl">A</span>
+            <div class="pbar"><span class="pfill"></span><span class="ptext">v1.40.0</span></div>
+            <span class="ptag">ativa</span>
+          </div>
+          <div class="part-row pb">
+            <span class="pl">B</span>
+            <div class="pbar"><span class="pfill"></span><span class="ptext"><span class="pt-empty">inativa</span><span class="pt-new">v1.41.0</span></span></div>
+            <span class="ptag">ativa</span>
+          </div>
+        </div>
+        <div class="reboot" aria-hidden="true"><span class="power">⏻</span><span>reiniciando</span></div>
+      </div>
+      <div class="upd-rollback">
+        <b>E se der errado?</b>
+        <p>Se o boot em B falhar, o node volta sozinho para A, que nunca foi alterada. O Brupop marca <code>ErrorReset</code> e não segue para o próximo node.</p>
+      </div>
+      </div>
+
+      <div class="side">
+        <div class="unode n2">
+          <div class="unode-h"><b>node-2</b><span class="badge b-ready">Ready</span></div>
+          <p class="unode-v">Bottlerocket v1.40.0 <small>aguardando a vez</small></p>
+          <div class="pods"><span class="pod">logs-x</span><span class="pod moved">web-1</span><span class="pod moved">web-2</span></div>
+        </div>
+        <div class="unode n3">
+          <div class="unode-h"><b>node-3</b><span class="badge b-ready">Ready</span></div>
+          <p class="unode-v">Bottlerocket v1.40.0 <small>aguardando a vez</small></p>
+          <div class="pods"><span class="pod">db-0</span><span class="pod moved">api-1</span></div>
+        </div>
+        <p class="upd-ctl"><button type="button" class="upd-play">Pausar</button> <span>Clique em um passo para parar nele. Tecla P: reproduzir/pausar.</span></p>
+      </div>
+    </div>
+  </div>
+  <aside class="notes">A animação roda sozinha em loop ao entrar no slide. Clique num passo para parar e explicar com calma; P volta a reproduzir. Destaque que A nunca é tocada: o rollback é só trocar a prioridade de boot de volta.</aside>
+</section>
+
+<!-- ============ SEÇÃO AUTOMATIZANDO ============ -->
+<section class="slide bg-secao" data-title="Automatizando">
+  <div class="secao-left"><p class="secao-kicker">&lt;parte 3&gt;</p></div>
+  <div class="secao-right">
+    <h2 class="secao-h" style="font-size:104px">E como fazer isso de forma<br><b>automatizada?</b></h2>
+  </div>
+  <aside class="notes">Transição: atualizar o node no lugar, sem ninguém encostar nele. Primeiro o Brupop no EKS, com demo; depois as outras opções para ECS e EKS.</aside>
+</section>
+
+<!-- ============ 19. SEÇÃO DEMO ============ -->
+<section class="slide bg-secao" data-title="Utilize o Brupop">
+  <div class="secao-left"><p class="secao-kicker">&lt;parte 4&gt;</p></div>
+  <div class="secao-right">
+    <h2 class="secao-h">Utilize o<br><b>Brupop</b></h2>
+    <p class="lead-ink">Bottlerocket Update Operator. Nodes sempre atualizados, um de cada vez, sem você encostar neles.</p>
+  </div>
+  <aside class="notes">Troque para o terminal. Tenha um nodegroup rodando uma versão antiga do Bottlerocket para existir update disponível.</aside>
+</section>
+
+<!-- ============ 20. COMO O BRUPOP FUNCIONA ============ -->
+<section class="slide bg-dark chrome" data-title="Como o Brupop funciona">
+  <h2 class="h-cyan">Como o <b>Brupop</b> funciona</h2>
+  <div class="split-50 tight">
+    <div class="components">
+      <div class="comp"><b>brupop-controller</b><span>decide quais nodes atualizam e quando, respeitando o limite de concorrência</span></div>
+      <div class="comp"><b>brupop-apiserver</b><span>ponto central entre agentes e cluster, com TLS do cert-manager</span></div>
+      <div class="comp"><b>brupop-agent</b><span>DaemonSet nos nodes marcados; conversa com a API do Bottlerocket local</span></div>
+      <div class="comp"><b>BottlerocketShadow</b><span>CRD com o estado de cada node (<code>kubectl get brs</code>)</span></div>
+    </div>
+    <div>
+      <p class="code-cap">Ciclo de vida de cada node</p>
+      <ol class="states">
+        <li>Idle</li>
+        <li>StagedAndPerformedUpdate <small>cordon, drain e imagem gravada em B</small></li>
+        <li>RebootedIntoUpdate</li>
+        <li>MonitoringUpdate <small>confere se o node voltou saudável</small></li>
+        <li>Idle <small>uncordon, próximo node</small></li>
+      </ol>
+      <p class="foot-note"><span class="dot-pink"></span>Se algo falhar: <code>ErrorReset</code> e o node volta para a versão anterior.</p>
+    </div>
+  </div>
+  <aside class="notes">Controles úteis: MAX_CONCURRENT_UPDATE (quantos nodes por vez) e SCHEDULER_CRON_EXPRESSION (janela de manutenção).</aside>
+</section>
+
+<!-- ============ DIAGRAMA: BRUPOP ============ -->
+<section class="slide bg-dark chrome" data-title="Diagrama: Brupop">
+  <h2 class="h-cyan tight-h">O Brupop <b>em ação</b></h2>
+  <svg class="diagram" viewBox="0 0 1680 740" role="img"
+       aria-label="Diagrama do Brupop: o brupop-controller grava no BottlerocketShadow qual node deve atualizar; o brupop-apiserver faz cordon e drain; o brupop-agent do node pede o update para a API do Bottlerocket, que baixa a imagem nova do repositório TUF, grava na partição B e reinicia nela. Um node já atualizado, um na fila e um atualizando.">
+    <defs>
+      <marker id="arr-brupop" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+        <path d="M0 0L10 5L0 10z" fill="#bdf3ff"/>
+      </marker>
+    </defs>
+
+    <!-- control plane do Brupop -->
+    <rect class="d-host" x="0" y="20" width="420" height="210" rx="14"/>
+    <text class="d-t pink" x="22" y="58">brupop-controller</text>
+    <text class="d-s" x="22" y="86">Deployment</text>
+    <text class="d-s light" x="22" y="130">escolhe quais nodes atualizam</text>
+    <text class="d-s light" x="22" y="158">MAX_CONCURRENT_UPDATE = 1</text>
+    <text class="d-s light" x="22" y="186">janela: SCHEDULER_CRON_EXPRESSION</text>
+
+    <rect class="d-work" x="560" y="20" width="560" height="210" rx="14"/>
+    <text class="d-t cyan" x="582" y="58">Kubernetes API</text>
+    <text class="d-s" x="582" y="86">um BottlerocketShadow (brs) por node</text>
+    <rect class="d-ro" x="580" y="104" width="520" height="34" rx="8"/>
+    <text class="d-s light" x="598" y="127">brs/node-a · Idle · 1.70.0</text>
+    <rect class="d-ro" x="580" y="144" width="520" height="34" rx="8"/>
+    <text class="d-s light" x="598" y="167">brs/node-b · Idle · 1.69.0</text>
+    <rect class="d-ro" x="580" y="184" width="520" height="34" rx="8" style="stroke:var(--pink)"/>
+    <text class="d-s light" x="598" y="207">brs/node-c · StagedAndPerformedUpdate</text>
+
+    <rect class="d-host" x="1260" y="20" width="420" height="210" rx="14"/>
+    <text class="d-t pink" x="1282" y="58">brupop-apiserver</text>
+    <text class="d-s" x="1282" y="86">Deployment</text>
+    <text class="d-s light" x="1282" y="130">cordon, drain e uncordon</text>
+    <text class="d-s light" x="1282" y="158">grava o status no brs</text>
+    <text class="d-s light" x="1282" y="186">TLS emitido pelo cert-manager</text>
+
+    <!-- node-a: já atualizado -->
+    <rect class="d-node" x="0" y="320" width="440" height="415" rx="18"/>
+    <text class="d-t" x="20" y="358">node-a</text>
+    <text class="d-s" x="20" y="384">Bottlerocket 1.70.0</text>
+    <rect class="d-pill-on" x="318" y="338" width="102" height="28" rx="14"/>
+    <text class="d-pill-t" x="369" y="357" text-anchor="middle">pronto</text>
+    <g class="d-pod ds"><rect x="20" y="400" width="400" height="80" rx="10"/></g>
+    <text class="d-t" x="40" y="433">brupop-agent</text>
+    <text class="d-s" x="40" y="461">DaemonSet: lê o brs do node</text>
+    <rect class="d-api" x="20" y="515" width="400" height="70" rx="12"/>
+    <text class="d-t" x="40" y="546">API do Bottlerocket</text>
+    <text class="d-s light" x="40" y="572">update check, apply, reboot</text>
+    <rect class="d-ro" x="20" y="620" width="195" height="95" rx="10"/>
+    <text class="d-t" x="38" y="658">Partição A</text>
+    <text class="d-s" x="38" y="688">1.69.0</text>
+    <rect class="d-local" x="225" y="620" width="195" height="95" rx="10"/>
+    <text class="d-t" x="243" y="658">Partição B</text>
+    <text class="d-s" x="243" y="688">1.70.0 · ativa</text>
+
+    <!-- node-b: na fila -->
+    <rect class="d-node" x="475" y="320" width="440" height="415" rx="18"/>
+    <text class="d-t" x="495" y="358">node-b</text>
+    <text class="d-s" x="495" y="384">Bottlerocket 1.69.0</text>
+    <rect class="d-pill-off" x="793" y="338" width="102" height="28" rx="14"/>
+    <text class="d-pill-t light" x="844" y="357" text-anchor="middle">na fila</text>
+    <g class="d-pod ds"><rect x="495" y="400" width="400" height="80" rx="10"/></g>
+    <text class="d-t" x="515" y="433">brupop-agent</text>
+    <text class="d-s" x="515" y="461">DaemonSet: lê o brs do node</text>
+    <rect class="d-api" x="495" y="515" width="400" height="70" rx="12"/>
+    <text class="d-t" x="515" y="546">API do Bottlerocket</text>
+    <text class="d-s light" x="515" y="572">update check, apply, reboot</text>
+    <rect class="d-local" x="495" y="620" width="195" height="95" rx="10"/>
+    <text class="d-t" x="513" y="658">Partição A</text>
+    <text class="d-s" x="513" y="688">1.69.0 · ativa</text>
+    <rect class="d-ro" x="700" y="620" width="195" height="95" rx="10"/>
+    <text class="d-t" x="718" y="658">Partição B</text>
+    <text class="d-s" x="718" y="688">livre</text>
+
+    <!-- node-c: atualizando -->
+    <rect class="d-node" x="950" y="320" width="440" height="415" rx="18" style="stroke:var(--pink)"/>
+    <text class="d-t pink" x="970" y="358">node-c</text>
+    <text class="d-s" x="970" y="384">cordon + drain</text>
+    <rect x="1248" y="338" width="122" height="28" rx="14" style="fill:var(--pink)"/>
+    <text class="d-pill-t" x="1309" y="357" text-anchor="middle">atualizando</text>
+    <g class="d-pod ds"><rect x="970" y="400" width="400" height="80" rx="10" style="stroke:var(--pink)"/></g>
+    <text class="d-t" x="990" y="433">brupop-agent</text>
+    <text class="d-s" x="990" y="461">DaemonSet: lê o brs do node</text>
+    <rect class="d-api" x="970" y="515" width="400" height="70" rx="12"/>
+    <text class="d-t" x="990" y="546">API do Bottlerocket</text>
+    <text class="d-s light" x="990" y="572">update check, apply, reboot</text>
+    <rect class="d-local" x="970" y="620" width="195" height="95" rx="10"/>
+    <text class="d-t" x="988" y="658">Partição A</text>
+    <text class="d-s" x="988" y="688">1.69.0 · ativa</text>
+    <rect x="1175" y="620" width="195" height="95" rx="10" style="fill:rgba(255,95,203,.1);stroke:var(--pink);stroke-width:2;stroke-dasharray:7 6"/>
+    <text class="d-t" x="1193" y="658">Partição B</text>
+    <text class="d-s" x="1193" y="688">1.70.0 gravando</text>
+
+    <!-- repositório de updates -->
+    <g class="d-ext">
+      <rect x="1450" y="470" width="230" height="120" rx="12"/>
+      <text class="d-t" x="1470" y="508">Repositório TUF</text>
+      <text class="d-s" x="1470" y="538">imagens assinadas</text>
+      <text class="d-s" x="1470" y="564">do Bottlerocket</text>
+    </g>
+
+    <!-- conexões -->
+    <g class="d-arrows">
+      <line x1="420" y1="125" x2="558" y2="125" marker-end="url(#arr-brupop)"/>
+      <line x1="1258" y1="125" x2="1122" y2="125" marker-end="url(#arr-brupop)"/>
+      <!-- barramento agents <-> apiserver -->
+      <polyline points="220,398 220,280 1470,280 1470,232" fill="none" marker-end="url(#arr-brupop)" style="stroke:var(--ice);stroke-width:2.5"/>
+      <line x1="695" y1="398" x2="695" y2="280"/>
+      <line x1="1170" y1="398" x2="1170" y2="280"/>
+      <line x1="1170" y1="480" x2="1170" y2="513" marker-end="url(#arr-brupop)"/>
+      <polyline points="1448,560 1410,560 1410,668 1372,668" fill="none" marker-end="url(#arr-brupop)" style="stroke:var(--ice);stroke-width:2.5"/>
+      <line x1="1270" y1="585" x2="1270" y2="618" marker-end="url(#arr-brupop)"/>
+    </g>
+    <g class="d-lbl">
+      <text x="489" y="112" text-anchor="middle">1 spec.state</text>
+      <text x="1190" y="112" text-anchor="middle">status</text>
+      <text x="1240" y="270" text-anchor="middle">2 cordon + drain (mTLS)</text>
+      <text x="1183" y="503">3 apply</text>
+      <text x="1565" y="618" text-anchor="middle">4 baixa e verifica</text>
+      <text x="1258" y="608" text-anchor="end">5 reboot em B</text>
+    </g>
+  </svg>
+  <aside class="notes">Siga os números. 1: o controller escolhe um node (MAX_CONCURRENT_UPDATE, janela do cron) e grava o estado desejado no BottlerocketShadow dele. 2: o agent daquele node vê o pedido e o apiserver do Brupop faz cordon e drain (respeitando PDB). 3 e 4: o agent pede o update para a API do Bottlerocket, que baixa a imagem assinada do repositório TUF e grava na partição B. 5: reboot na partição B. Depois, MonitoringUpdate: se o node volta saudável, uncordon e Idle, e o controller passa para o próximo. Se falhar, volta para a partição A. Os outros nodes não fazem nada enquanto isso: um de cada vez.</aside>
+</section>
+
+<!-- ============ ANIMAÇÃO: ATUALIZAÇÃO ATÔMICA (CÓPIA, APÓS O BRUPOP) ============ -->
+<section class="slide bg-dark chrome upd" data-title="Atualização atômica animada (Brupop)" data-anim="atomic" data-step="0">
+  <h2 class="h-pink tight-h">Atualização atômica, <b>passo a passo</b></h2>
+  <div class="upd-grid">
+    <ol class="upd-steps">
+      <li data-s="0"><button type="button"><b>Idle</b></button><p>Node roda v1.40.0 a partir das partições A. Há um update disponível.</p><code>brs: Idle</code></li>
+      <li data-s="1"><button type="button"><b>Cordon</b></button><p>O node é marcado como não agendável: nenhum pod novo entra nele.</p><code>brs: StagedAndPerformedUpdate</code></li>
+      <li data-s="2"><button type="button"><b>Drain</b></button><p>Os pods são despejados, respeitando PodDisruptionBudgets, e sobem nos outros nodes.</p><code>brs: StagedAndPerformedUpdate</code></li>
+      <li data-s="3"><button type="button"><b>Grava em B</b></button><p>A imagem v1.41.0, assinada via TUF, é baixada e gravada nas partições B. A fica intacta.</p><code>brs: StagedAndPerformedUpdate</code></li>
+      <li data-s="4"><button type="button"><b>Reboot</b></button><p>A prioridade de boot passa para B e o node reinicia.</p><code>brs: RebootedIntoUpdate</code></li>
+      <li data-s="5"><button type="button"><b>Verifica</b></button><p>O node sobe em B com v1.41.0. Se o boot falhar, volta sozinho para A.</p><code>brs: MonitoringUpdate</code></li>
+      <li data-s="6"><button type="button"><b>Uncordon</b></button><p>O node volta a receber pods e o Brupop passa para o próximo.</p><code>brs: Idle</code></li>
+    </ol>
+
+    <div class="upd-stage">
+      <div class="main-col">
+      <div class="unode n1">
+        <div class="unode-h">
+          <b>node-1</b>
+          <span class="badge b-ready">Ready</span>
+          <span class="badge b-cordon">SchedulingDisabled</span>
+          <span class="badge b-boot">Reiniciando</span>
+          <span class="badge b-check">Verificando</span>
+        </div>
+        <p class="unode-v">Bottlerocket <span class="v-old">v1.40.0</span><span class="v-new">v1.41.0</span></p>
+        <div class="pods">
+          <span class="pod p-a">web-1</span><span class="pod p-b">web-2</span><span class="pod p-c">api-1</span>
+          <span class="pod p-new">api-2</span>
+        </div>
+        <div class="parts">
+          <div class="part-row pa">
+            <span class="pl">A</span>
+            <div class="pbar"><span class="pfill"></span><span class="ptext">v1.40.0</span></div>
+            <span class="ptag">ativa</span>
+          </div>
+          <div class="part-row pb">
+            <span class="pl">B</span>
+            <div class="pbar"><span class="pfill"></span><span class="ptext"><span class="pt-empty">inativa</span><span class="pt-new">v1.41.0</span></span></div>
+            <span class="ptag">ativa</span>
+          </div>
+        </div>
+        <div class="reboot" aria-hidden="true"><span class="power">⏻</span><span>reiniciando</span></div>
+      </div>
+      <div class="upd-rollback">
+        <b>E se der errado?</b>
+        <p>Se o boot em B falhar, o node volta sozinho para A, que nunca foi alterada. O Brupop marca <code>ErrorReset</code> e não segue para o próximo node.</p>
+      </div>
+      </div>
+
+      <div class="side">
+        <div class="unode n2">
+          <div class="unode-h"><b>node-2</b><span class="badge b-ready">Ready</span></div>
+          <p class="unode-v">Bottlerocket v1.40.0 <small>aguardando a vez</small></p>
+          <div class="pods"><span class="pod">logs-x</span><span class="pod moved">web-1</span><span class="pod moved">web-2</span></div>
+        </div>
+        <div class="unode n3">
+          <div class="unode-h"><b>node-3</b><span class="badge b-ready">Ready</span></div>
+          <p class="unode-v">Bottlerocket v1.40.0 <small>aguardando a vez</small></p>
+          <div class="pods"><span class="pod">db-0</span><span class="pod moved">api-1</span></div>
+        </div>
+        <p class="upd-ctl"><button type="button" class="upd-play">Pausar</button> <span>Clique em um passo para parar nele. Tecla P: reproduzir/pausar.</span></p>
+      </div>
+    </div>
+  </div>
+  <aside class="notes">A animação roda sozinha em loop ao entrar no slide. Clique num passo para parar e explicar com calma; P volta a reproduzir. Destaque que A nunca é tocada: o rollback é só trocar a prioridade de boot de volta.</aside>
+</section>
+
+<!-- ============ 21. LINK DA DEMO ============ -->
+<section class="slide bg-dark chrome" data-title="Link da demo">
+  <h2 class="h-pink">Link da <b>demo</b></h2>
+  <div class="demo-link">
+    <div class="qr qr-lg" data-qr="https://github.com/gersontpc/linuxtips-br-live" aria-label="QR code do repositório da demo"></div>
+    <div>
+      <p class="vote-label">Escaneie e rode no seu cluster</p>
+      <p class="demo-link-url">github.com/gersontpc/<br>linuxtips-br-live</p>
+      <ul class="demo-link-list">
+        <li>Cluster EKS com Karpenter criando nodes Bottlerocket v1.69.0</li>
+        <li><code>version-lock</code> antes do Brupop, e a liberação da v1.70.0 ao vivo</li>
+        <li>Makefile com todos os passos: <code>make help</code></li>
+      </ul>
+    </div>
+  </div>
+  <aside class="notes">Peça para escanearem o QR code: o repositório tem tudo para reproduzir a demo. Roteiro: (1) kubectl apply -f karpenter.yaml -f app.yaml, nodes em v1.69.0 já com a label do Brupop; (2) apiclient set updates.version-lock=v1.69.0 updates.ignore-waves=true, antes do Brupop; (3) cert-manager + Brupop com MAX_CONCURRENT_UPDATE=1, todos em Idle; (4) apiclient set updates.version-lock=v1.70.0 e apiclient update check; (5) kubectl get brs -n brupop-bottlerocket-aws -w e kubectl get nodes -o wide -w. Passo a passo real no repositório linuxtips-br-live (make help). Antes da live: make cluster e make prepare (nodes, cert-manager, lock, Brupop, nessa ordem). Na live: make status, make show-lock, make unlock, e make watch-brs / make watch-nodes / make watch-app em outros terminais. O lock vem antes do Brupop: sem ele o Brupop atualizaria os nodes assim que subisse. O mesmo version-lock está no user data do EC2NodeClass, então node novo também nasce travado. ignore-waves faz a versão valer na hora, sem o rollout em ondas. O NodePool tem budget nodes: "0" para o Karpenter não trocar nodes por drift no meio da demo. Com 3 nodes, um por vez, o ciclo leva de 10 a 15 minutos: se faltar tempo, mostre o primeiro node voltando em 1.70.0. Em produção, fixe as versões do cert-manager e do Brupop em vez de latest.</aside>
+</section>
+
+<!-- ============ 22. OUTRAS FORMAS ============ -->
+<section class="slide bg-dark chrome" data-title="Outras formas de atualizar">
+  <h2 class="h-cyan">Brupop ou <b>trocar o node</b>?</h2>
+  <table class="tbl">
+    <thead><tr><th>Estratégia</th><th>Como funciona</th><th>Quando usar</th></tr></thead>
+    <tbody>
+      <tr><td>Brupop</td><td>Atualiza o node no lugar, A/B + reboot</td><td>Nodes de vida longa, imagens em cache, IPs estáveis</td></tr>
+      <tr><td>Karpenter drift</td><td><code>alias: bottlerocket@latest</code> no EC2NodeClass; AMI nova substitui o node</td><td>Clusters já com Karpenter e nodes efêmeros</td></tr>
+      <tr><td>Managed node group</td><td><code>aws eks update-nodegroup-version</code> faz rolling replace</td><td>Quem já usa MNG e quer controle pelo console ou IaC</td></tr>
+    </tbody>
+  </table>
+  <p class="lead">Nos três casos o resultado é o mesmo: a imagem do node muda inteira, nunca pacote por pacote.</p>
+  <aside class="notes">Não existe resposta única. Brupop brilha quando substituir node é caro.</aside>
+</section>
+
+<!-- ============ AUTOMATIZANDO: ECS E EKS ============ -->
+<section class="slide bg-dark chrome" data-title="Automatizando: ECS e EKS">
+  <h2 class="h-cyan tight-h">E como fazer isso <b>automaticamente</b>?</h2>
+  <p class="auto-legend">
+    <span class="tag t-inplace">no lugar (A/B)</span> atualiza o mesmo node
+    <span class="tag t-replace">troca o node</span> sobe um node novo com a AMI nova
+    <span class="tag t-managed">gerenciado</span> a AWS cuida do ciclo
+  </p>
+  <div class="auto-grid">
+    <div class="auto-col">
+      <p class="auto-h">Amazon ECS</p>
+      <div class="auto-row">
+        <h3>Bottlerocket ECS Updater <span class="tag t-inplace">no lugar (A/B)</span></h3>
+        <p>Task Fargate agendada: checa o update via SSM, drena a instância (<code>DRAINING</code>), aplica, reinicia e volta para <code>ACTIVE</code>, uma por vez.</p>
+        <code class="auto-code">aws cloudformation deploy --template-file stacks/bottlerocket-ecs-updater.yaml …</code>
+      </div>
+      <div class="auto-row">
+        <h3>Auto Scaling + instance refresh <span class="tag t-replace">troca o node</span><span class="tag t-warn">Não recomendo!</span></h3>
+        <p>O launch template lê a AMI mais recente do parâmetro SSM; o instance refresh troca as instâncias com draining de tasks.</p>
+        <code class="auto-code">resolve:ssm:/aws/service/bottlerocket/aws-ecs-2/x86_64/latest/image_id</code>
+      </div>
+      <div class="auto-row">
+        <h3>ECS Managed Instances <span class="tag t-managed">gerenciado</span></h3>
+        <p>A AWS provisiona instâncias com Bottlerocket e aplica os patches de segurança por você.</p>
+      </div>
+    </div>
+    <div class="auto-col">
+      <p class="auto-h">Amazon EKS</p>
+      <div class="auto-row">
+        <h3>Brupop <span class="tag t-inplace">no lugar (A/B)</span></h3>
+        <p>Operator no cluster: cordon, drain, update e reboot. Padrão de 1 node por vez (<code>MAX_CONCURRENT_UPDATE</code>), janela via <code>SCHEDULER_CRON_EXPRESSION</code>.</p>
+        <code class="auto-code">helm install brupop-operator brupop/bottlerocket-update-operator</code>
+      </div>
+      <div class="auto-row">
+        <h3>Karpenter drift <span class="tag t-replace">troca o node</span><span class="tag t-warn">Não recomendo!</span></h3>
+        <p>Saiu AMI nova, o node entra em drift e é substituído respeitando os disruption budgets.</p>
+        <code class="auto-code">amiSelectorTerms: [{ alias: bottlerocket@latest }]</code>
+      </div>
+      <div class="auto-row">
+        <h3>EKS Auto Mode <span class="tag t-managed">gerenciado</span></h3>
+        <p>Nodes baseados em Bottlerocket; a AWS atualiza e recicla os nodes automaticamente.</p>
+      </div>
+    </div>
+  </div>
+  <aside class="notes">Mesma ideia nos dois orquestradores: tirar a carga do node (drain), trocar a imagem inteira e devolver. A diferença é quem faz: um operador seu (Brupop / ECS Updater), a troca do node (Karpenter / instance refresh) ou a própria AWS (Auto Mode / Managed Instances). A demo que acabamos de ver usou o Brupop. ECS Updater, comando completo: aws cloudformation deploy --stack-name bottlerocket-ecs-updater --template-file stacks/bottlerocket-ecs-updater.yaml --capabilities CAPABILITY_NAMED_IAM --parameter-overrides ClusterName=... Subnets=... LogGroupName=... . Roda como task Fargate disparada por regra agendada do CloudWatch Events; pula instâncias com tasks fora de service, sem capacidade sobrando no cluster ou com drain acima de 25 min; não recomendado com Spot; exige Bottlerocket 1.0.5+; só atualiza instâncias existentes (as novas sobem com a AMI do ASG). Brupop: nodes precisam da label bottlerocket.aws/updater-interface-version=2.0.0; requer cert-manager; Helm: brupop-crd (chart bottlerocket-shadow) + brupop-operator.</aside>
+</section>
+
+<!-- ============ 15. SEGURANÇA ============ -->
+<section class="slide cols-3 chrome" data-title="Modelo de segurança">
+  <div class="col col-dark">
+    <h2 class="h-cyan">Modelo de <b>segurança</b></h2>
+    <div class="sec"><h3>Imutável</h3><p>Root somente leitura com dm-verity. Alterou um bloco, o kernel percebe.</p></div>
+  </div>
+  <div class="col col-blue">
+    <div class="sec"><h3>SELinux enforcing</h3><p>Política que restringe o que containers podem tocar no host, até os privilegiados.</p></div>
+    <div class="sec"><h3>Kernel lockdown</h3><p>Modo integrity: bloqueia escrita direta na memória do kernel e módulos não assinados.</p></div>
+    <div class="sec"><h3>Sem ferramentas de ataque</h3><p>Sem shell, SSH, package manager ou interpretadores no host.</p></div>
+  </div>
+  <div class="col col-dark">
+    <div class="sec"><h3>Updates assinados</h3><p>The Update Framework (TUF) garante origem e integridade de cada imagem.</p></div>
+    <div class="sec"><h3>Compliance pronto</h3><p><code>apiclient report cis</code> e variantes FIPS para quem precisa.</p></div>
+  </div>
+  <aside class="notes">Defesa em camadas: mesmo que alguém escape do container, encontra um host sem ferramentas e que não pode ser alterado de forma persistente.</aside>
+</section>
+
+<!-- ============ 16. POR QUE INICIA MAIS RÁPIDO ============ -->
+<section class="slide bg-dark chrome" data-title="Warm-up menor">
+  <h2 class="h-cyan">Por que o warm-up <b>fica menor</b></h2>
+  <ol class="timeline compare">
+    <li><span>EC2 inicia</span><small>igual</small></li>
+    <li class="cool"><span>Boot do SO</span><small>poucos serviços, imagem pequena</small></li>
+    <li class="cool"><span>Configuração</span><small>TOML aplicado direto, nada para instalar</small></li>
+    <li><span>kubelet registra</span><small>igual</small></li>
+    <li class="cool"><span>Pull de imagens</span><small>volume de dados pode vir de snapshot já com as imagens</small></li>
+    <li><span>Pod Ready</span><small>mais cedo</small></li>
+  </ol>
+  <div class="split-50 tight top-gap">
+    <div class="callout"><h3>Dica: imagens pré-carregadas</h3><p>Crie um snapshot EBS do volume de dados com as imagens pesadas já baixadas e use-o no launch template. O pod sobe sem pull.</p></div>
+    <div class="callout"><h3>Meça no seu cluster</h3><p>Compare o tempo entre o node <code>Ready</code> e o pod <code>Ready</code> na sua AMI atual e no Bottlerocket. O número que importa é o seu.</p></div>
+  </div>
+  <aside class="notes">Se tiver números do seu ambiente, este é o slide para mostrar. Evite prometer um número fixo: depende do tipo de instância e das imagens.</aside>
+</section>
+
+<!-- ============ 17. VANTAGENS ============ -->
+<section class="slide split-panel chrome" data-title="Vantagens">
+  <div class="panel-blue">
+    <h2>O que você<br><b class="h-ink">ganha</b></h2>
+    <p class="lead-ink">Menos coisa no node significa menos coisa para quebrar, atacar e manter.</p>
+  </div>
+  <div class="panel-dark rows dense">
+    <div class="row"><h3>Inicialização mais rápida</h3><p>Menor warm-up quando o auto scaling mais precisa.</p></div>
+    <div class="row"><h3>Superfície de ataque reduzida</h3><p>Menos pacotes, menos CVEs, nada de shell ou SSH.</p></div>
+    <div class="row"><h3>Atualização com rollback</h3><p>Imagem inteira, atômica, assinada.</p></div>
+    <div class="row"><h3>Zero drift</h3><p>Todo node é igual ao que o TOML descreve.</p></div>
+    <div class="row"><h3>Integração nativa</h3><p>EKS, ECS, Karpenter e managed node groups.</p></div>
+  </div>
+  <aside class="notes">Reforce: a vantagem não é só segurança, é operação. Menos trabalho para o time de plataforma.</aside>
+</section>
+
+<!-- ============ 18. LIMITAÇÕES ============ -->
+<section class="slide split-panel reverse chrome" data-title="Limitações">
+  <div class="panel-dark rows dense">
+    <div class="row"><h3>Sem instalar nada no host</h3><p>Agentes de log, métricas e segurança rodam como DaemonSet ou host container.</p></div>
+    <div class="row"><h3>Ferramentas que exigem o host</h3><p>Alguns EDRs e antivírus precisam de módulo de kernel. Confirme o suporte antes.</p></div>
+    <div class="row"><h3>Debug muda</h3><p>control, admin e sheltie. O time precisa aprender o caminho.</p></div>
+    <div class="row"><h3>Customização profunda dá trabalho</h3><p>Mudar o SO em si exige construir uma variante com o SDK.</p></div>
+    <div class="row"><h3>Atualizar o cluster todo</h3><p>Cada node sabe se atualizar. Coordenar o cluster é outro problema.</p></div>
+  </div>
+  <div class="panel-blue">
+    <h2>O que você<br><b class="h-ink">precisa saber</b></h2>
+    <p class="lead-ink">Não é bala de prata. São trocas conscientes, e a última delas tem solução.</p>
+  </div>
+  <aside class="notes">A última limitação é a ponte para a demo: quem coordena a atualização de 50 nodes sem derrubar o cluster?</aside>
+</section>
+
+<!-- ============ 23. CONCLUSÃO ============ -->
+<section class="slide bg-dark chrome" data-title="Conclusão">
+  <div class="split-60">
+    <div>
+      <h2 class="h-cyan">Agora o node também<br>está <b>hardened</b>.</h2>
+      <ul class="takeaways">
+        <li>A segurança do container depende do host que o executa</li>
+        <li>Bottlerocket troca um SO genérico por uma imagem mínima, imutável e assinada</li>
+        <li>Menos warm-up quando o auto scaling mais precisa</li>
+        <li>Atualizações atômicas com rollback, orquestradas pelo Brupop</li>
+      </ul>
+    </div>
+    <div class="stack done" aria-label="Pilha: aplicação, runtime e Bottlerocket">
+      <div class="layer layer-app">
+        <span class="layer-name">sua-app:1.4.2</span>
+        <ul class="checks"><li>distroless</li><li>non-root</li><li>0 CVEs no scan</li></ul>
+      </div>
+      <div class="layer layer-rt"><span class="layer-name">containerd + kubelet</span></div>
+      <div class="layer layer-br">
+        <span class="layer-name">Bottlerocket</span>
+        <ul class="checks"><li>imutável</li><li>dm-verity + SELinux</li><li>update atômico</li><li>sem SSH</li></ul>
+      </div>
+    </div>
+  </div>
+  <aside class="notes">Volte à pergunta do início: agora todas as camadas da pilha têm dono e têm processo.</aside>
+</section>
+
+<!-- ============ 24. OBRIGADO ============ -->
+<section class="slide bg-capa" data-title="Obrigado">
+  <div class="capa-title">
+    <h1>Obrigado!</h1>
+    <ul class="links">
+      <li>bottlerocket.dev</li>
+      <li>github.com/bottlerocket-os/bottlerocket</li>
+      <li>github.com/bottlerocket-os/bottlerocket-update-operator</li>
+    </ul>
+  </div>
+  <p class="capa-name">Gerson Carneiro</p>
+  <aside class="notes">Abra para perguntas.</aside>
+</section>
+
+</main>
+</div>
+
+<div class="hud" aria-hidden="true">
+  <div class="progress"><span id="progress"></span></div>
+</div>
+<div class="counter" id="counter"></div>
+<div class="nav-touch">
+  <button type="button" id="prevBtn" aria-label="Slide anterior">‹</button>
+  <button type="button" id="nextBtn" aria-label="Próximo slide">›</button>
+</div>
+<div class="notes-panel" id="notesPanel" hidden>
+  <p class="notes-title" id="notesTitle"></p>
+  <p id="notesText"></p>
+  <p class="notes-keys">← → navegar · F tela cheia · N notas · P reproduzir/pausar animação · Shift+R zerar votos · Shift+C abrir/fechar votação</p>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="pie.js?v=1795753930"></script>
+<script src="deck.js?v=1795753930"></script>
+</body>
+</html>

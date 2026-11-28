@@ -1,0 +1,16 @@
+{
+  "name": "descomplicando-bottlerocket",
+  "version": "1.0.0",
+  "description": "Slides interativos da talk Descomplicando o Bottlerocket (LinuxTips) com votação ao vivo",
+  "private": true,
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "redis": "^5.12.4"
+  }
+}

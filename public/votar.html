@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000212">
+<title>Votação LinuxTips</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700&family=Space+Grotesk:wght@300;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --black: #000212; --blue: #0043ff; --cyan: #22e3f5; --pink: #ff5fcb; --ice: #bdf3ff;
+    --white: #fff; --text: #e9edff; --muted: #aeb8e6;
+  }
+  * { box-sizing: border-box; }
+  html { background: #121cb4; }
+  body {
+    margin: 0; min-height: 100vh; color: var(--text); font-family: "Montserrat", system-ui, sans-serif;
+    background: linear-gradient(180deg, #000 0%, var(--black) 40%, #0c0e5a 80%, #121cb4 100%) fixed;
+    -webkit-font-smoothing: antialiased;
+  }
+  main { max-width: 520px; margin: 0 auto; padding: 28px 16px 48px; }
+  .logo { width: 116px; mix-blend-mode: screen; display: block; margin-bottom: 36px; }
+  h1 { font-family: "Space Grotesk", sans-serif; font-weight: 500; font-size: 30px; line-height: 1.15; color: var(--cyan); margin: 0 0 20px; }
+  h1 b { font-weight: 700; color: var(--white); }
+  .sub { margin: 0 0 28px; color: var(--muted); font-size: 15px; }
+  .opts { display: flex; flex-direction: column; gap: 12px; }
+  .opt {
+    display: flex; align-items: center; gap: 14px; width: 100%; text-align: left; cursor: pointer;
+    background: rgba(255, 255, 255, .05); border: 2px solid rgba(255, 255, 255, .2); border-radius: 14px;
+    padding: 18px 18px; color: var(--white); font: 600 17px/1.3 "Montserrat", sans-serif;
+    transition: border-color .15s, background .15s;
+  }
+  .opt:hover { border-color: var(--cyan); }
+  .opt:focus-visible { outline: 3px solid var(--white); outline-offset: 2px; }
+  .opt .sw { width: 22px; height: 22px; border-radius: 6px; flex: none; }
+  .opt[aria-pressed="true"] { background: var(--blue); border-color: var(--blue); }
+  .opt[aria-pressed="true"]::after { content: "Seu voto"; margin-left: auto; font-size: 12px; font-weight: 700; color: var(--black); background: var(--cyan); padding: 4px 8px; border-radius: 6px; white-space: nowrap; flex: none; }
+  .opt:disabled { opacity: .55; cursor: not-allowed; }
+  .poll { padding-bottom: 40px; margin-bottom: 40px; border-bottom: 1px solid rgba(189, 243, 255, .22); scroll-margin-top: 16px; }
+  .poll:last-child { border-bottom: 0; }
+  .step { margin: 0 0 8px; font-size: 13px; font-weight: 700; color: var(--pink); }
+  .msg { min-height: 24px; margin: 18px 0 0; font-weight: 600; color: var(--cyan); }
+  .msg.err { color: var(--pink); }
+  .results { margin-top: 24px; display: grid; grid-template-columns: 140px 1fr; gap: 20px; align-items: center; }
+  .results[hidden] { display: none; }
+  .pie { width: 140px; height: 140px; }
+  .pie-svg { width: 100%; height: 100%; overflow: visible; }
+  .pie-empty { fill: none; stroke: rgba(255, 255, 255, .35); stroke-width: .8; stroke-dasharray: 2 2; }
+  .pie-slice { transition: stroke-dasharray .8s ease, stroke-dashoffset .8s ease; }
+  .pie-label { display: none; }
+  .bars { list-style: none; margin: 0; padding: 0; font-size: 14px; display: flex; flex-direction: column; gap: 6px; }
+  .bars li { display: flex; justify-content: space-between; gap: 10px; }
+  .bars b { color: var(--white); font-family: "Space Grotesk", sans-serif; }
+  .total { grid-column: 1 / -1; font-size: 13px; color: var(--muted); margin: 0; }
+  @media (prefers-reduced-motion: reduce) { .pie-slice, .opt { transition: none; } }
+</style>
+</head>
+<body>
+<main>
+  <img class="logo" src="/assets/logo.png" alt="LINUXTIPS">
+  <p class="sub" id="sub">Toque em uma opção em cada pergunta. Você pode mudar o voto enquanto a votação estiver aberta.</p>
+  <div id="polls"></div>
+  <p class="msg err" id="loadErr" role="alert" hidden></p>
+</main>
+<template id="pollTpl">
+  <section class="poll">
+    <p class="step"></p>
+    <h1></h1>
+    <div class="opts" role="group"></div>
+    <p class="msg" role="status" aria-live="polite"></p>
+    <div class="results" hidden>
+      <div class="pie"></div>
+      <ul class="bars"></ul>
+      <p class="total"></p>
+    </div>
+  </section>
+</template>
+<script src="/pie.js"></script>
+<script>
+  const COLORS = ['#22e3f5', '#ff5fcb', '#ffffff', '#000212'];
+  const views = new Map(); // id -> { el, pie, myVote }
+  // /votar/<id> mostra só aquela enquete; /votar mostra todas
+  const only = (location.pathname.match(/^\/votar\/([a-z0-9-]+)/) || [])[1] || null;
+  if (only) document.getElementById('sub').textContent = 'Toque em uma opção. Você pode mudar o voto enquanto a votação estiver aberta.';
+
+  function build(snap, index, count) {
+    const el = document.getElementById('pollTpl').content.firstElementChild.cloneNode(true);
+    el.id = `poll-${snap.id}`;
+    if (count > 1) el.querySelector('.step').textContent = `Pergunta ${index + 1} de ${count}`;
+    else el.querySelector('.step').remove();
+    el.querySelector('h1').textContent = snap.question;
+    el.querySelector('.opts').setAttribute('aria-label', snap.question);
+    snap.options.forEach((o, i) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'opt'; b.dataset.id = o.id;
+      const sw = document.createElement('span');
+      sw.className = 'sw'; sw.style.background = COLORS[i];
+      if (i === 3) sw.style.outline = '2px solid #fff';
+      b.append(sw, o.label);
+      b.addEventListener('click', () => vote(snap.id, o.id));
+      el.querySelector('.opts').appendChild(b);
+    });
+    document.getElementById('polls').appendChild(el);
+    const v = { el, pie: createPie(el.querySelector('.pie'), { colors: COLORS }), myVote: null };
+    views.set(snap.id, v);
+    return v;
+  }
+
+  function say(v, text, isErr) {
+    const m = v.el.querySelector('.msg');
+    m.textContent = text; m.classList.toggle('err', !!isErr);
+  }
+
+  function render(snap) {
+    const v = views.get(snap.id);
+    if (!v) return;
+    if (snap.myVote !== undefined) v.myVote = snap.myVote;
+    v.el.querySelectorAll('.opt').forEach((b) => {
+      b.setAttribute('aria-pressed', String(b.dataset.id === v.myVote));
+      b.disabled = !snap.open;
+    });
+    if (!snap.open) say(v, 'Esta votação está encerrada.');
+    else if (v.el.querySelector('.msg').textContent === 'Esta votação está encerrada.') say(v, '');
+    v.el.querySelector('.results').hidden = !v.myVote;
+    v.pie.update(snap);
+    const bars = v.el.querySelector('.bars');
+    bars.innerHTML = '';
+    snap.options.forEach((o) => {
+      const li = document.createElement('li');
+      const l = document.createElement('span'); l.textContent = o.label;
+      const n = document.createElement('b'); n.textContent = `${pct(o.count, snap.total)}%`;
+      li.append(l, n); bars.appendChild(li);
+    });
+    v.el.querySelector('.total').textContent = `${snap.total} ${snap.total === 1 ? 'voto' : 'votos'} até agora`;
+  }
+
+  async function vote(pollId, optionId) {
+    const v = views.get(pollId);
+    say(v, 'Enviando…');
+    try {
+      const r = await fetch('/api/vote', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ poll: pollId, option: optionId }), credentials: 'same-origin',
+      });
+      const data = await r.json();
+      if (!r.ok) return say(v, data.error || 'Não foi possível registrar o voto. Tente de novo.', true);
+      render(data);
+      say(v, 'Voto registrado. Olhe o resultado na tela da live!');
+      const next = v.el.nextElementSibling;
+      if (next && !views.get(next.id.replace('poll-', '')).myVote) {
+        setTimeout(() => next.scrollIntoView({ behavior: 'smooth', block: 'start' }), 600);
+      }
+    } catch {
+      say(v, 'Sem conexão com o servidor. Verifique sua internet e toque de novo.', true);
+    }
+  }
+
+  fetch('/api/polls', { credentials: 'same-origin' })
+    .then((r) => r.json())
+    .then(({ polls }) => {
+      const shown = only ? polls.filter((s) => s.id === only) : polls;
+      if (!shown.length) throw new Error('enquete não encontrada');
+      shown.forEach((s, i) => { build(s, i, shown.length); render(s); });
+      const live = (s) => { delete s.myVote; render(s); }; // resultado público; o voto do navegador fica em views
+      fetch('/api/config').then((r) => r.json()).catch(() => ({})).then((cfg) => {
+        if (cfg.live === 'poll') {
+          // Vercel: consulta o resultado (cacheado na CDN) a cada 2s
+          const tick = () => fetch('/api/results').then((r) => r.json())
+            .then((d) => d.polls.forEach(live)).catch(() => {})
+            .finally(() => setTimeout(tick, 2000));
+          setTimeout(tick, 2000);
+        } else {
+          new EventSource('/api/stream').onmessage = (ev) => JSON.parse(ev.data).polls.forEach(live);
+        }
+      });
+    })
+    .catch(() => {
+      const e = document.getElementById('loadErr');
+      e.hidden = false; e.textContent = 'Não foi possível carregar a votação. Recarregue a página.';
+    });
+</script>
+</body>
+</html>

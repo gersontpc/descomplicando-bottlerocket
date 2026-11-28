@@ -1,0 +1,33 @@
+# Apresentação "Descomplicando o Bottlerocket" + Redis para os votos.
+#
+#   docker compose up -d --build    # http://localhost:3000
+#   docker compose down             # para (os votos ficam no volume redis-data)
+#   docker compose down -v          # para e apaga os votos
+services:
+  app:
+    build: .
+    environment:
+      REDIS_URL: redis://redis:6379
+      ADMIN_TOKEN: ${ADMIN_TOKEN:-local}
+      PUBLIC_URL: ${PUBLIC_URL:-}
+    ports:
+      - "3000:3000"
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  redis:
+    image: redis:7.4-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+
+volumes:
+  redis-data:
